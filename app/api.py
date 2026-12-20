@@ -177,7 +177,13 @@ def app_for(b, pin="", port=3000):
             or len(h.getlist("host")) != 1
             or len(h.getlist("origin")) > 1
             or h.get("origin", origin) != origin
-            or h.get("sec-fetch-site") in ("same-site", "cross-site")
+            or (
+                h.get("sec-fetch-site") in ("same-site", "cross-site")
+                and not (
+                    request.method == "GET"
+                    and h.get("sec-fetch-mode") == "navigate"
+                )
+            )
         ):
             return Response(status_code=403)
         request.state.forwarded = origin.startswith("https://")
