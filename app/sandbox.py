@@ -1,71 +1,71 @@
-"""Bounded Python runner. The trusted child validates both programs before execution."""
-
-import json, subprocess, sys, threading, tempfile, os
+import json, subprocess, sys, selectors, tempfile, os, time
 from pathlib import Path
 
 
 def run(code, tests="", timeout=2):
+    if sys.platform != "linux":
+        return {"status": "sandbox_unavailable"}
     payload = json.dumps([code, tests]).encode()
     if len(payload) > 48000:
         return {"status": "input_limit"}
-    with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryFile() as f:
+    with (
+        tempfile.TemporaryDirectory() as cwd,
+        tempfile.TemporaryFile() as f,
+        selectors.DefaultSelector() as selector,
+    ):
         f.write(payload)
         f.seek(0)
-        env = {"LANG": "C.UTF-8"}
-        if os.name == "nt":
-            env["SystemRoot"] = os.environ["SystemRoot"]
-        with subprocess.Popen(
+        p = subprocess.Popen(
             [
                 sys.executable,
                 "-I",
                 "-B",
                 "-S",
                 "-u",
-                "-X",
-                "utf8",
                 str(Path(__file__).with_name("isolated.py").resolve()),
             ],
             stdin=f,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             cwd=cwd,
-            env=env,
-            start_new_session=os.name == "posix",
-        ) as p:
-            # Anonymous pipes cannot be selected on Windows.
-            data = bytearray()
-
-            def drain():
-                data.extend(p.stdout.read(65537))
+            env={"LANG": "C.UTF-8"},
+            start_new_session=True,
+        )
+        end = time.monotonic() + min(timeout, 2)
+        data = bytearray()
+        selector.register(p.stdout, selectors.EVENT_READ)
+        result = None
+        try:
+            while time.monotonic() < end:
+                if not selector.select(0.01):
+                    continue
+                chunk = os.read(p.stdout.fileno(), 8192)
+                if not chunk:
+                    break
+                data.extend(chunk)
                 if len(data) > 65536:
+                    result = "output_limit"
+                    break
+            else:
+                result = "timeout"
+        finally:
+            if result or p.poll() is None:
+                try:
+                    p.wait(timeout=0.02)
+                except subprocess.TimeoutExpired:
                     p.kill()
-
-            reader = threading.Thread(target=drain)
-            reader.start()
-            status = None
-            try:
-                p.wait(timeout=min(timeout, 2))
-            except subprocess.TimeoutExpired:
-                status = "timeout"
-                p.kill()
-                p.wait()
-            reader.join()
-            mode = p.stderr.read(64).decode("ascii", "replace")
-            if len(data) > 65536:
-                status = "output_limit"
-            return dict(
-                status=status
-                or {
-                    0: "passed",
-                    65: "blocked",
-                    66: "syntax_error",
-                    67: "memory_limit",
-                    68: "test_failed",
-                    69: "runtime_error",
-                }.get(p.returncode, "sandbox_unavailable"),
-                stdout=data[:65536].decode("utf8", "replace"),
-                mode=mode if mode in ("seccomp", "restricted") else "unavailable",
-            )
+            p.wait()
+            p.stdout.close()
+        status = result or {
+            0: "passed",
+            65: "blocked",
+            66: "syntax_error",
+            67: "memory_limit",
+            68: "test_failed",
+            69: "runtime_error",
+            70: "sandbox_unavailable",
+        }.get(p.returncode, "sandbox_unavailable")
+        return dict(status=status, stdout=bytes(data[:65536]).decode("utf8", "replace"))
 
 
 def repair(code, tests, correct=None, expected=None):

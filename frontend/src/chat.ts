@@ -4,12 +4,10 @@ import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/core";
 import python from "highlight.js/lib/languages/python";
 import javascript from "highlight.js/lib/languages/javascript";
-import xml from "highlight.js/lib/languages/xml";
 import katex from "katex";
 import { Voice } from "./voice";
 import { aura } from "./body";
 hljs.registerLanguage("python", python);
-hljs.registerLanguage("html", xml);
 hljs.registerLanguage("javascript", javascript);
 const path = "/api/chat",
   prompt = $("prompt") as HTMLTextAreaElement,
@@ -169,10 +167,6 @@ function format(el: HTMLElement, text: string) {
       }
     }
   }
-  el.querySelectorAll("p strong").forEach((strong) => {
-    if (strong.textContent?.startsWith("Verified · "))
-      strong.parentElement?.classList.add("verification");
-  });
   el.querySelectorAll<HTMLElement>("pre code").forEach((code) => {
     const src = code.textContent || "",
       pre = code.parentElement!,

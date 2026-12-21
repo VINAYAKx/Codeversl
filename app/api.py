@@ -1,6 +1,6 @@
 """Local browser gateway. Only the PIN-gated router consumes the event log."""
 
-import os, secrets, asyncio, threading, time, hashlib, json, re
+import secrets, asyncio, threading, time, hashlib, json, re
 from typing import Literal, Annotated
 from uuid import uuid4
 from fastapi import FastAPI, Request, Response, HTTPException, APIRouter, Depends
@@ -69,49 +69,6 @@ class Change(Input):
     expectedRevision: int = Field(ge=0)
 
 
-class TestRun(Input):
-    suite: Literal[
-        "chat_stress", "dsa_coding", "math_logic", "isolation_diversity", "all"
-    ]
-
-
-class CustomRun(Input):
-    prompt: str = Field(min_length=1, max_length=24000)
-
-
-LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-FORWARD = re.compile(rf"(?:{LABEL}\.)+(?:app\.github\.dev|githubpreview\.dev)")
-HOST = re.compile(rf"{LABEL}(?:\.{LABEL})*(?::[0-9]{{1,5}})?")
-
-
-def origins(port):
-    local = {f"127.0.0.1:{port}", f"localhost:{port}"}
-    codespaces = os.getenv("CODESPACES", "").lower() == "true"
-    extra = {
-        x.strip().lower()
-        for x in os.getenv("BRAIN_ALLOWED_HOSTS", "").split(",")
-        if x.strip()
-    }
-    if any(
-        not HOST.fullmatch(x)
-        or (":" in x and not 0 < int(x.rsplit(":", 1)[-1]) <= 65535)
-        for x in extra
-    ):
-        raise ValueError(
-            "BRAIN_ALLOWED_HOSTS requires comma-separated exact hostnames with optional ports"
-        )
-
-    def origin(host):
-        if host in local:
-            return "http://" + host
-        if host in extra or (
-            codespaces and len(host) <= 253 and FORWARD.fullmatch(host)
-        ):
-            return "https://" + host
-
-    return origin
-
-
 class Gate:
     def __init__(self, pin):
         self.salt = secrets.token_bytes(16)
@@ -156,7 +113,6 @@ def app_for(b, pin="", port=3000):
         openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False
     )
     gate = Gate(pin)
-    allowed_origin = origins(port)
     token = secrets.token_urlsafe(30)
     s = b.memory
     mind = b.autonomy
@@ -170,17 +126,14 @@ def app_for(b, pin="", port=3000):
     @app.middleware("http")
     async def protect(request: Request, call_next):
         h = request.headers
-        host = h.get("host", "").lower()
-        origin = allowed_origin(host)
+        host = h.get("host", "")
+        origin = "http://" + host
         if (
-            not origin
-            or len(h.getlist("host")) != 1
-            or len(h.getlist("origin")) > 1
+            host not in [f"127.0.0.1:{port}", f"localhost:{port}"]
             or h.get("origin", origin) != origin
             or h.get("sec-fetch-site") in ("same-site", "cross-site")
         ):
             return Response(status_code=403)
-        request.state.forwarded = origin.startswith("https://")
         if request.method != "GET":
             if not secrets.compare_digest(
                 h.get("x-csrf-token", "").encode(), token.encode()
@@ -319,49 +272,13 @@ def app_for(b, pin="", port=3000):
         return page("dev" if gate.valid(request.cookies.get("dev", "")) else "gate")
 
     @app.post("/api/dev/session")
-    def login(x: Pin, response: Response, request: Request):
+    def login(x: Pin, response: Response):
         response.set_cookie(
-            "dev",
-            gate.login(x.pin),
-            httponly=True,
-            secure=request.state.forwarded,
-            samesite="strict",
-            max_age=1800,
+            "dev", gate.login(x.pin), httponly=True, samesite="strict", max_age=1800
         )
         return {"ok": True}
 
     dev = APIRouter(prefix="/api/dev", dependencies=[Depends(gate.auth)])
-
-    tests_lock = threading.BoundedSemaphore(1)
-
-    def execute_tests(suite, request, prompt=None):
-        from app.bench import run_suite
-
-        if not tests_lock.acquire(False):
-            raise HTTPException(429)
-        try:
-            run_id = request.headers.get("x-test-run", "")
-
-            def progress(case, index, total):
-                if prompt is None and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", run_id):
-                    b.events.emit(
-                        "tests.case",
-                        dict(runId=run_id, index=index, total=total, case=case),
-                    )
-
-            return run_suite(suite, prompt, progress)
-        finally:
-            tests_lock.release()
-
-    @dev.post("/tests/run")
-    def tests(x: TestRun, request: Request):
-        return execute_tests(x.suite, request)
-
-    @dev.post("/tests/custom")
-    def custom(x: CustomRun, request: Request):
-        if not x.prompt.strip():
-            raise HTTPException(400)
-        return execute_tests("custom", request, x.prompt)
 
     @dev.delete("/session")
     def logout(response: Response, key: str = Depends(gate.auth)):
