@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Codeversl · Chat</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf" content="TOKEN_HERE" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23006e61' width='32' height='32' rx='9'/%3E%3Cpath d='M16 5 27 16 16 27 5 16Z' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script type="module" src="/assets/chat.js"></script>
+  </head>
+  <body class="home">
+    <nav id="side">
+      <div class="brand">
+        <span class="logo">◈</span>Codeversl<button
+          id="collapse"
+          aria-label="Close sidebar"
+        >
+          ‹
+        </button>
+      </div>
+      <button id="new" class="primary">＋ &nbsp; New chat</button
+      ><input
+        id="filter"
+        type="search"
+        placeholder="Search history"
+        aria-label="Search history"
+      />
+      <h3>Recent chats</h3>
+      <div id="history"></div>
+      <button id="settings">⚙ &nbsp; Settings</button>
+    </nav>
+    <main class="chat">
+      <header>
+        <button id="toggle" aria-label="Toggle sidebar">☰</button
+        ><strong id="providerLabel">Native Offline</strong
+        ><small id="turnCount" hidden></small><span class="spacer"></span
+        ><button id="auto" role="switch" aria-checked="false">Auto voice</button
+        ><button id="call" class="primary">◖ &nbsp;Voice call</button>
+      </header>
+      <div id="viewport">
+        <div id="welcome">
+          <div id="body">
+            <canvas id="avatar" width="640" height="490"></canvas
+            ><small id="state">Idle</small>
+          </div>
+          <div id="greet">
+            <h1>What’s on your mind?</h1>
+            <p>Ask a question or start a voice conversation.</p>
+            <div class="chips">
+              <button>What is gravity?</button><button>Solve 2x + 4 = 10</button
+              ><button>Write Python for Fibonacci</button>
+            </div>
+          </div>
+        </div>
+        <div id="thread" aria-live="polite"></div>
+      </div>
+      <div id="voicebar" hidden>
+        <button id="mute">Mute</button><button id="interrupt">Interrupt</button
+        ><button id="end" class="danger">End call</button>
+      </div>
+      <form id="composer">
+        <textarea
+          rows="2"
+          id="prompt"
+          placeholder="Message Codeversl…"
+          maxlength="250000"
+          aria-label="Message"
+        ></textarea>
+        <div class="row">
+          <label class="attach" title="Attach text"
+            >＋<input
+              id="file"
+              type="file"
+              hidden
+              accept=".txt,.md,.py,.rs,.ts,.js,.cpp" /></label
+          ><span class="spacer"></span
+          ><button type="button" id="silence" hidden>Stop audio</button
+          ><button type="button" id="mic" title="Dictate or hold to talk">
+            Microphone</button
+          ><button id="send" class="primary" title="Send">↑</button>
+        </div>
+      </form>
+      <small class="foot"
+        >Check important answers before relying on them.</small
+      >
+    </main>
+    <dialog id="prefs">
+      <form id="prefsForm">
+        <div class="row">
+          <h2>Settings</h2>
+          <button id="close" type="button">✕</button>
+        </div>
+        <label
+          >Model provider<select id="provider">
+            <option value="offline">Native Offline</option>
+            <option value="ollama">Ollama</option>
+            <option value="llamacpp">llama.cpp</option>
+            <option value="lmstudio">LM Studio</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+          </select></label
+        >
+        <div id="modelFields">
+          <label>Model ID<input id="model" /></label
+          ><label
+            >Local endpoint (optional)<input
+              id="baseUrl"
+              placeholder="Provider default" /></label
+          ><label
+            >API key for this session<input
+              id="apiKey"
+              type="password"
+              autocomplete="off" /></label
+          ><small
+            >Connecting sends recent turns and attachments to the selected
+            provider.</small
+          >
+        </div>
+        <label
+          >Appearance<select id="theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select></label
+        >
+        <label>Voice<select id="voice"></select></label
+        ><label
+          >Recognition language<input id="voiceLanguage" value="en-US" /></label
+        ><button class="primary">Save settings</button>
+        <p id="error"></p>
+      </form>
+    </dialog>
+    <dialog id="consent">
+      <h2>Enable speech?</h2>
+      <p>
+        Your browser may send audio or text to a speech service. Only final
+        transcripts are submitted. Use headphones for clearer interruptions.
+      </p>
+      <div class="row">
+        <button id="deny">Cancel</button
+        ><button class="primary" id="allow">Continue</button>
+      </div>
+    </dialog>
+    <output id="toast" hidden></output>
+  </body>
+</html>
