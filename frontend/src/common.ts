@@ -22,10 +22,16 @@ export function toast(msg: unknown) {
   clearTimeout(timer);
   timer = window.setTimeout(() => (t.hidden = true), 4300);
 }
-export async function api(url: string, method = "GET", data?: unknown) {
+export async function api(
+  url: string,
+  method = "GET",
+  data?: unknown,
+  headers: Record<string, string> = {},
+) {
   const r = await fetch(url, {
     method,
     headers: {
+      ...headers,
       "Content-Type": "application/json",
       "X-CSRF-Token":
         document.querySelector<HTMLMetaElement>("meta[name=csrf]")!.content,

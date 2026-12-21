@@ -1,6 +1,6 @@
 """Local browser gateway. Only the PIN-gated router consumes the event log."""
 
-import secrets, asyncio, threading, time, hashlib, json, re
+import os, secrets, asyncio, threading, time, hashlib, json, re
 from typing import Literal, Annotated
 from uuid import uuid4
 from fastapi import FastAPI, Request, Response, HTTPException, APIRouter, Depends
@@ -13,7 +13,7 @@ from fastapi.responses import (
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 from app.store import ROOT, DOMAINS
-from app.sandbox import run
+from app.sandbox import verify, toolchains
 
 WEB = ROOT / "frontend/dist"
 ID = Annotated[str, Field(pattern="^[a-zA-Z0-9_-]{1,96}$")]
@@ -26,7 +26,7 @@ class Input(BaseModel):
 class Send(Input):
     conversationId: ID = Field(default_factory=lambda: uuid4().hex)
     turnId: ID = Field(default_factory=lambda: uuid4().hex)
-    text: str = Field(min_length=1, max_length=24000)
+    text: str = Field(min_length=1, max_length=250000)
 
 
 class Turn(Input):
@@ -67,6 +67,54 @@ class Step(Input):
 class Change(Input):
     action: Literal["delete", "restore", "quarantine", "pin", "unpin"]
     expectedRevision: int = Field(ge=0)
+
+
+class TestRun(Input):
+    suite: Literal[
+        "chat_stress", "dsa_coding", "math_logic", "isolation_diversity", "all"
+    ]
+
+
+class StressRun(Input):
+    mode: Literal["both", "offline", "mock"] = "both"
+    track: Literal["all", "chat", "code", "study", "writing", "soak"] = "all"
+
+
+class CustomRun(Input):
+    prompt: str = Field(min_length=1, max_length=250000)
+
+
+LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+FORWARD = re.compile(rf"(?:{LABEL}\.)+(?:app\.github\.dev|githubpreview\.dev)")
+HOST = re.compile(rf"{LABEL}(?:\.{LABEL})*(?::[0-9]{{1,5}})?")
+
+
+def origins(port):
+    local = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    codespaces = os.getenv("CODESPACES", "").lower() == "true"
+    extra = {
+        x.strip().lower()
+        for x in os.getenv("BRAIN_ALLOWED_HOSTS", "").split(",")
+        if x.strip()
+    }
+    if any(
+        not HOST.fullmatch(x)
+        or (":" in x and not 0 < int(x.rsplit(":", 1)[-1]) <= 65535)
+        for x in extra
+    ):
+        raise ValueError(
+            "BRAIN_ALLOWED_HOSTS requires comma-separated exact hostnames with optional ports"
+        )
+
+    def origin(host):
+        if host in local:
+            return "http://" + host
+        if host in extra or (
+            codespaces and len(host) <= 253 and FORWARD.fullmatch(host)
+        ):
+            return "https://" + host
+
+    return origin
 
 
 class Gate:
@@ -113,6 +161,7 @@ def app_for(b, pin="", port=3000):
         openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False
     )
     gate = Gate(pin)
+    allowed_origin = origins(port)
     token = secrets.token_urlsafe(30)
     s = b.memory
     mind = b.autonomy
@@ -126,14 +175,17 @@ def app_for(b, pin="", port=3000):
     @app.middleware("http")
     async def protect(request: Request, call_next):
         h = request.headers
-        host = h.get("host", "")
-        origin = "http://" + host
+        host = h.get("host", "").lower()
+        origin = allowed_origin(host)
         if (
-            host not in [f"127.0.0.1:{port}", f"localhost:{port}"]
+            not origin
+            or len(h.getlist("host")) != 1
+            or len(h.getlist("origin")) > 1
             or h.get("origin", origin) != origin
             or h.get("sec-fetch-site") in ("same-site", "cross-site")
         ):
             return Response(status_code=403)
+        request.state.forwarded = origin.startswith("https://")
         if request.method != "GET":
             if not secrets.compare_digest(
                 h.get("x-csrf-token", "").encode(), token.encode()
@@ -144,7 +196,7 @@ def app_for(b, pin="", port=3000):
                 h.get("transfer-encoding")
                 or not size.isdigit()
                 or len(size) > 8
-                or int(size) > 180000
+                or int(size) > 3200000
             ):
                 return Response(status_code=413)
             if (
@@ -255,12 +307,10 @@ def app_for(b, pin="", port=3000):
 
     @app.post("/api/chat/sandbox")
     def sandbox(x: Code):
-        if x.language.lower() not in ("py", "python", "python3"):
-            raise HTTPException(400)
         if not slots.acquire(False):
             raise HTTPException(429)
         try:
-            return run(x.code)
+            return verify(x.language, x.code)
         finally:
             slots.release()
 
@@ -272,13 +322,70 @@ def app_for(b, pin="", port=3000):
         return page("dev" if gate.valid(request.cookies.get("dev", "")) else "gate")
 
     @app.post("/api/dev/session")
-    def login(x: Pin, response: Response):
+    def login(x: Pin, response: Response, request: Request):
         response.set_cookie(
-            "dev", gate.login(x.pin), httponly=True, samesite="strict", max_age=1800
+            "dev",
+            gate.login(x.pin),
+            httponly=True,
+            secure=request.state.forwarded,
+            samesite="strict",
+            max_age=1800,
         )
         return {"ok": True}
 
     dev = APIRouter(prefix="/api/dev", dependencies=[Depends(gate.auth)])
+
+    tests_lock = threading.BoundedSemaphore(1)
+
+    def execute_tests(suite, request, prompt=None):
+        from app.bench import run_suite
+
+        if not tests_lock.acquire(False):
+            raise HTTPException(429)
+        try:
+            run_id = request.headers.get("x-test-run", "")
+
+            def progress(case, index, total):
+                if prompt is None and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", run_id):
+                    b.events.emit(
+                        "tests.case",
+                        dict(runId=run_id, index=index, total=total, case=case),
+                    )
+
+            return run_suite(suite, prompt, progress)
+        finally:
+            tests_lock.release()
+
+    from app.bench import StressBench
+
+    stress = StressBench()
+
+    @dev.post("/tests/stress", status_code=202)
+    def start_stress(x: StressRun):
+        return stress.start(x.mode, x.track)
+
+    @dev.get("/tests/stress/{run}")
+    def stress_progress(run: ID, after: int = 0):
+        return stress.get(run, max(0, after))
+
+    @dev.get("/tests/stress/{run}/report")
+    def stress_report(run: ID):
+        return JSONResponse(
+            stress.get(run, full=True),
+            headers={
+                "Content-Disposition": 'attachment; filename="stress-report.json"'
+            },
+        )
+
+    @dev.post("/tests/run")
+    def tests(x: TestRun, request: Request):
+        return execute_tests(x.suite, request)
+
+    @dev.post("/tests/custom")
+    def custom(x: CustomRun, request: Request):
+        if not x.prompt.strip():
+            raise HTTPException(400)
+        return execute_tests("custom", request, x.prompt)
 
     @dev.delete("/session")
     def logout(response: Response, key: str = Depends(gate.auth)):
@@ -286,6 +393,10 @@ def app_for(b, pin="", port=3000):
             gate.sessions.pop(key, None)
         response.delete_cookie("dev")
         return {"ok": True}
+
+    @dev.get("/toolchains")
+    def tools_installed():
+        return toolchains()
 
     @dev.get("/state")
     def state():

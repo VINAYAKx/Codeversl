@@ -72,6 +72,7 @@ class Store:
         try:
             if not fresh:
                 self.migrate(Path(root))
+            self.prepare_documents()
             self.refresh()
         except BaseException:
             self.close()
@@ -296,3 +297,74 @@ class Store:
                     ]
                 )
             return result
+
+    def prepare_documents(self):
+        self.batch(
+            [
+                [
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS chapter_index USING fts5(cid UNINDEXED,turn UNINDEXED,part UNINDEXED,body)",
+                    [],
+                ]
+            ]
+        )
+
+    def index_document(self, cid, turn, text):
+        rows = []
+        start = 0
+        while start < len(text):
+            end = min(start + 1900, len(text))
+            if end < len(text):
+                boundary = text.rfind(" ", start + 1550, end)
+                if boundary > start:
+                    end = boundary + 1
+            rows.append(
+                [
+                    "INSERT INTO chapter_index(cid,turn,part,body) VALUES (?,?,?,?)",
+                    [cid, turn, len(rows), text[start:end]],
+                ]
+            )
+            if end == len(text):
+                break
+            start = end - 135
+        return rows
+
+    def excerpts(self, cid, text):
+        stop = set(
+            "from chapter what which when with that about have then this there into same does more tell after they would their should could give only explain from both".split()
+        )
+        keys = set(t for t in norm(text).split()[:80] if len(t) > 3 and t not in stop)
+        if not keys:
+            return []
+        hits = self.query(
+            """SELECT part,body FROM chapter_index WHERE cid=? AND chapter_index MATCH ?
+                      ORDER BY rank,rowid DESC LIMIT 36""",
+            cid,
+            " OR ".join('"' + t + '"' for t in sorted(keys)[:16]),
+        )
+        scored = {}
+        for part, chunk in hits:
+            sentences = re.split(r"(?<=[.!?])\s+|\n+", chunk)
+            for sentence in sentences[int(part > 0) :]:
+                if sentence and sentence[-1] not in ".!?" and len(sentences) > 1:
+                    continue
+                words = set(norm(sentence).split())
+                common = words & keys
+                if not common or len(sentence) < 12:
+                    continue
+                if (
+                    len(common) == 1
+                    and len(keys) > 3
+                    and not (
+                        common
+                        - set(
+                            "heat work positive derivative data change inputs tax".split()
+                        )
+                    )
+                ):
+                    continue
+                scored[sentence[:420]] = (
+                    len(common) * 3
+                    + 2 * bool(re.search(r"\d", sentence))
+                    + len(common) / max(len(words), 1)
+                )
+        return sorted(scored, key=scored.get, reverse=True)[:4]
