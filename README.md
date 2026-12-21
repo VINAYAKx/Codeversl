@@ -1,12 +1,12 @@
 # Codeversl · Rebuilt release
 
-This is the **Phase 5.1** package. It contains the complete rebuilt application, browser assets, source, native build instructions and release tests. The first four phase ZIPs are independent historical checkpoints of this reconstruction. You do not need to install them in order.
+This is the **Phase 5** package. It contains the complete rebuilt application, browser assets, source, native build instructions and release tests. The first four phase ZIPs are independent historical checkpoints of this reconstruction. You do not need to install them in order.
 
 The original Cloud workspace was unavailable. This edition was reconstructed from the verified original upload, your specifications and the earlier reports. Its implementation, checksums and test counts differ from the earlier run. The code-only distribution excludes all personal memory, uploaded files and backups.
 
 ## Start here
 
-Use Python 3.12 on Linux. Extract the Phase 5.1 ZIP into a new folder and open a terminal in the extracted `Codeversl-main` folder. Keep a separate copy of the original ZIP you initially uploaded.
+Use Python 3.12 on Linux. Extract the Phase 5 ZIP into a new folder and open a terminal in the extracted `Codeversl-main` folder. Keep a separate copy of the original ZIP you initially uploaded.
 
 ```sh
 python3 -m venv .venv
@@ -33,7 +33,7 @@ Choose a private PIN of 4 to 128 characters at the hidden prompt. Open the two U
 | Conversation | `http://127.0.0.1:3000/` | Try `1/3+1/6`, then `why?` or `Write Python for Fibonacci`. |
 | Mind monitor | `http://127.0.0.1:3000/dev` | Sign in. Pause the scheduler and step Explore. Expand a matrix event to see each contribution. |
 
-Use `python3 run.py` for chat alone. Use Ctrl+C to stop. The bundled web assets and fallback engines work without Rust, Node.js or a C++ build. Python must have SQLite 3.38+ with FTS5. Linux uses libseccomp2 when present. A restricted subprocess also works without the library. Windows and macOS branches have not been exercised on those operating systems. Install Node.js 20+ to run the JavaScript syntax checks in the Live Test Bench.
+Use `python3 run.py` for chat alone. Use Ctrl+C to stop. The bundled web assets and fallback engines work without Rust, Node.js or a C++ build. Python must have SQLite 3.38+ with FTS5. Restricted Python execution requires Linux with libseccomp2. Other operating systems have not been validated.
 
 ### Launch options
 
@@ -48,28 +48,13 @@ Use `python3 run.py` for chat alone. Use Ctrl+C to stop. The bundled web assets 
 
 For unattended developer access set `BRAIN_DEV_ENABLED=1` and supply `BRAIN_DEV_PIN` through the local process environment. A missing PIN disables developer routes. Sessions expire after 30 minutes. Select Lock to revoke a session. The PIN protects the developer features only. Chat is unauthenticated and stored locally without encryption. Use a trusted machine and keep the service on loopback.
 
-## Phase 5.1 developer tools
-
-Keep the port private. In a GitHub Codespace with `CODESPACES=true`, open the private forwarded HTTPS URL from the Ports panel and append `/dev` for the developer surface. The gateway accepts matching HTTPS origins for subdomains of `app.github.dev` and `githubpreview.dev`. For a different trusted HTTPS proxy, set `BRAIN_ALLOWED_HOSTS=dev.example.org,other.example.org:8443` before launch. List exact hostnames with optional ports, without schemes, paths or wildcards. Preserve the browser Host header at the proxy. Loopback retains its HTTP host and port checks. Forwarded developer cookies require HTTPS. CSRF and developer PIN checks remain active. This setting does not add authentication to chat.
-
-Open **Live Test Bench** in `/dev`. The custom runner and suites use the same offline router in a temporary profile with the 12 bundled starter readings. Each run starts fresh. A suite can exercise follow-ups within a conversation. Your active chat, imported memory, provider keys and scheduler stay separate. Select a score filter and expand a row to inspect the prompt and full reply. A custom pass checks that the reply completed and passed basic safety and applicable code checks. It cannot judge arbitrary answer correctness.
-
-The session cookie and `X-CSRF-Token` are required on both JSON POST routes.
-
-| Endpoint | Body |
-|---|---|
-| `/api/dev/tests/run` | `{"suite":"all"}` or one of `chat_stress`, `dsa_coding`, `math_logic`, `isolation_diversity` |
-| `/api/dev/tests/custom` | `{"prompt":"Solve Two Sum"}` |
-
-The response includes `passed`, `failed`, `total` and `cases`. The UI supplies an optional `X-Test-Run` identifier to receive per-case progress through the existing authenticated event stream. Custom prompts stay out of that stream.
-
 ## Using the companion
 
 Use the sidebar to create conversations or search titles. Press Enter to send or Shift+Enter for a line break. Attach short text using the plus button. Stop cancels a pending answer. Regenerate replaces the latest response. The companion retains twelve recent exchanges, an inferred mood, a goal and a topic per conversation. The avatar breathes, blinks, tracks the pointer and follows voice timing and coarse mood.
 
 Choose an input language and voice in Settings. Tap the microphone to dictate or hold and release after consenting. Auto voice reads replies. Voice call returns to listening after a response. Interrupt stops playback and requests cancellation. Use headphones for better recognition while talking over speech. Recognition and synthesis depend on the browser and can use external services even in offline mode. Use typed chat if you need to avoid transmitting audio.
 
-The offline engine offers intent routing, gated lookup, definitions, everyday advice, exact arithmetic, limited symbolic math, 17 Python algorithm examples and five self-contained HTML starters. Use the Copy button on an HTML block and save it as `index.html`. The browser does not automatically execute the generated HTML. Python lessons use explicit assertions plus a printed example. Big-O estimates use the standard unit-cost model. Try `/teach snow is frozen water` and `define snow`. For open-ended dialogue, select a model in Settings. Enter the exact model ID served by your provider.
+The offline engine offers local retrieval, definitions, basic dialogue, exact arithmetic, limited symbolic math and a tested Python example. Try `/teach snow is frozen water` and `define snow`. For open-ended dialogue, select a model in Settings. Enter the exact model ID served by your provider.
 
 | Provider | Connection |
 |---|---|
@@ -89,7 +74,7 @@ The 12-domain selector rejects noisy titles and exact duplicates. The token or c
 
 Run `python3 synthetic_living_brain.py --db data/shell.db` or either of the other original script names. Use `/explore`, `/dream`, `/practice`, `/sleep` and `/quit` in the shell. `/verify print(4)` checks Python syntax without execution. The local importer also restores access to WernickeArea, BrocaArea, CalcEngine, CodeVerifier, CodeSynth, BM25 and LLMBridge. These legacy classes are optional. The new shell and UI use the rebuilt services. Prior command and hook behavior may differ.
 
-The browser's Run in sandbox action supports a restricted subset of Python. The isolated child allows selected AST nodes, builtins and methods, with a two-second wall timeout and 64 KiB output limit. Linux enforces a 256 MiB address-space cap and uses seccomp when available. Missing libseccomp selects the restricted mode. macOS uses a data-segment limit, which does not cap all mappings. Windows uses a Job Object for process memory and CPU. These modes do not provide a system-call filter outside Linux. Setup errors fail closed. Do not expose the runner as a public code execution service. Program repair is bounded to two retries. Passing execution without independent tests is not proof of correctness. Keep this single-user application private.
+The browser's Run in sandbox action supports a restricted subset of Python. The runner restricts imports, file access and system calls and enforces a two-second ceiling, 256 MiB address space and 64 KiB output. Program repair is bounded to two retries. Passing execution without independent tests is not proof of correctness. Keep this single-user application private.
 
 ## Native build and QA
 
@@ -108,11 +93,10 @@ python3 -m pip install -r requirements-dev.txt
 make -C engines_cpp test
 python3 -m unittest discover -v -s tests
 python3 -m tests.browser
-python3 -m tests.patch_browser
 python3 -m tests.bench_retrieval
 ```
 
-Use Chromium on PATH or supply its path via `CHROMIUM`. Playwright's Chromium can also be installed using `python3 -m playwright install chromium`. The benchmark requires a native build. The patch browser test refreshes the four files in `screenshots/`. See [Phase 5.1 evidence](PATCH_5_1_REPORT.md), [earlier measurements](PHASE_5.md) and [developer guide](AGENTS.md).
+Use Chromium on PATH or supply its path via `CHROMIUM`. Playwright's Chromium can also be installed using `python3 -m playwright install chromium`. The benchmark requires a native build. See [test evidence](PHASE_5.md) and [developer guide](AGENTS.md).
 
 ## Protect and recover your profile
 

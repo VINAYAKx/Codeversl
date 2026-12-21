@@ -83,11 +83,6 @@ async function state() {
     );
     $("chem").append(row);
   }
-  $("coverage").textContent =
-    s.domains.filter((d: { count: number }) => d.count > 0).length +
-    " / " +
-    s.domains.length +
-    " domains";
   $("heat").replaceChildren();
   for (const d of s.domains) {
     const box = node("div", d.name, "cell");
@@ -154,18 +149,6 @@ async function facts(append = false) {
 }
 $("query").oninput = $("scope").onchange = () => void facts();
 $("next").onclick = () => void facts(true);
-const tracks = new Map([
-  ["explore", "Explore"],
-  ["thought", "Self-thought"],
-  ["practice", "Math / Code"],
-  ["sleep", "Sleep"],
-]);
-for (const [key, label] of tracks) {
-  const row = node("div", "", "lastTrack");
-  row.id = "track-" + key;
-  row.append(node("span", label), node("small", "Waiting"));
-  $("tracks").append(row);
-}
 const events = new EventSource(base + "/events");
 events.onopen = () => {
   $("connection").textContent = "Live";
@@ -174,22 +157,6 @@ events.onmessage = (e) => {
   const item = JSON.parse(e.data),
     d = item.data,
     detail = node("details");
-  if (item.kind === "tests.case") {
-    if (d.runId === currentRun) {
-      if (d.index === liveRows.length + 1) {
-        liveRows.push(d.case);
-        render(liveRows, d.total, false);
-      }
-    }
-    return;
-  }
-  if (tracks.has(item.kind)) {
-    const row = $("track-" + item.kind);
-    row.replaceChildren(
-      node("span", tracks.get(item.kind)!),
-      node("b", d.outcome, d.outcome === "ok" ? "pass" : "fail"),
-    );
-  }
   const brief =
     item.kind === "matrix"
       ? d.title + " · Score " + Number(d.score).toFixed(3)
@@ -232,156 +199,3 @@ events.addEventListener("reset", () => {
 });
 void state();
 void facts();
-
-function switchTab(bench: boolean) {
-  $("monitor").hidden = bench;
-  $("bench").hidden = !bench;
-  $("benchTab").setAttribute("aria-pressed", String(bench));
-  $("monitorTab").setAttribute("aria-pressed", String(!bench));
-}
-$("benchTab").onclick = () => switchTab(true);
-$("monitorTab").onclick = () => switchTab(false);
-
-type Case = {
-  suite: string;
-  name: string;
-  prompt: string;
-  passed: boolean;
-  intent: string;
-  reply: string;
-  replyPreview: string;
-  sandboxStatus: string;
-  latencyMs: number;
-  checks: number;
-  failureReason: string | null;
-};
-let currentRun = "",
-  liveRows: Case[] = [];
-const titles: Record<string, string> = {
-  chat_stress: "Chat Stress",
-  dsa_coding: "DSA & Coding",
-  math_logic: "Math & Logic",
-  isolation_diversity: "Isolation & Diversity",
-  custom: "Custom prompt",
-};
-function showCases(rows: Case[]) {
-  const body = $("cases");
-  body.replaceChildren();
-  for (const item of rows) {
-    const row = document.createElement("tr");
-    const flag = row.insertCell();
-    flag.append(
-      node("b", item.passed ? "PASS" : "FAIL", item.passed ? "pass" : "fail"),
-    );
-    const name = row.insertCell();
-    const toggle = button(item.name, () => {
-      detail.hidden = !detail.hidden;
-      toggle.setAttribute("aria-expanded", String(!detail.hidden));
-    });
-    toggle.setAttribute(
-      "aria-expanded",
-      String(item.suite === "custom" || !item.passed),
-    );
-    name.append(toggle);
-    row.insertCell().textContent = item.intent.replaceAll("_", " ");
-    row.insertCell().textContent =
-      item.checks && item.sandboxStatus === "passed"
-        ? item.checks + " checks passed"
-        : item.sandboxStatus === "n/a"
-          ? "—"
-          : item.sandboxStatus;
-    row.insertCell().textContent = item.latencyMs + " ms";
-    const preview = row.insertCell();
-    preview.textContent = item.replyPreview;
-    row.onclick = (e) => {
-      if (e.target !== toggle) toggle.click();
-    };
-    const detail = document.createElement("tr");
-    detail.hidden = item.suite !== "custom" && item.passed;
-    const cell = detail.insertCell();
-    cell.colSpan = 6;
-    cell.append(node("strong", item.prompt), node("pre", item.reply));
-    if (item.failureReason)
-      cell.prepend(node("p", item.failureReason, "reason"));
-    body.append(row, detail);
-  }
-}
-function render(rows: Case[], total: number, done: boolean) {
-  const count = rows.filter((r) => r.passed).length;
-  const score = $("scorebar") as HTMLProgressElement;
-  score.max = total || 1;
-  score.value = count;
-  $("score").textContent = count + " / " + (total || "…") + " passed";
-  $("progressText").textContent = done
-    ? "Complete  ·  " + (rows.length - count) + " failed"
-    : "Running  ·  " + rows.length + " complete";
-  const breakdown = $("breakdown");
-  breakdown.replaceChildren();
-  const groups = Object.entries(titles)
-    .map(([key, label]) => ({
-      label,
-      items: rows.filter((r) => r.suite === key),
-    }))
-    .filter((g) => g.items.length);
-  function filter(title: string, items: Case[], selected: boolean) {
-    const entry = button(title, () => {
-      for (const b of breakdown.children)
-        b.classList.toggle("selected", b === entry);
-      showCases(items);
-    });
-    entry.disabled = !done;
-    if (selected) entry.classList.add("selected");
-    breakdown.append(entry);
-    return entry;
-  }
-  if (groups.length > 1) filter("All results", rows, true);
-  for (const g of groups) {
-    const passed = g.items.filter((item) => item.passed).length;
-    const b = filter(
-      g.label + "  " + passed + "/" + g.items.length,
-      g.items,
-      groups.length === 1,
-    );
-    b.append(
-      node(
-        "b",
-        passed === g.items.length ? "PASS" : "FAIL",
-        passed === g.items.length ? "pass" : "fail",
-      ),
-    );
-  }
-  showCases(rows);
-}
-async function runTests(suite: string, prompt?: string) {
-  if (currentRun) return;
-  const buttons =
-    document.querySelectorAll<HTMLButtonElement>(".runner button");
-  const custom = suite === "custom";
-  currentRun = crypto.randomUUID();
-  liveRows = [];
-  buttons.forEach((b) => (b.disabled = true));
-  render([], 0, false);
-  try {
-    const result = await api(
-      base + "/tests/" + (custom ? "custom" : "run"),
-      "POST",
-      custom ? { prompt } : { suite },
-      { "X-Test-Run": currentRun },
-    );
-    render(result.cases, result.total, true);
-  } catch (error) {
-    $("progressText").textContent = "Run interrupted";
-    toast(error);
-  } finally {
-    currentRun = "";
-    buttons.forEach((b) => (b.disabled = false));
-  }
-}
-document
-  .querySelectorAll<HTMLButtonElement>("[data-suite]")
-  .forEach((b) => (b.onclick = () => void runTests(b.dataset.suite!)));
-$("customRun").onsubmit = (e) => {
-  e.preventDefault();
-  const value = field("customPrompt").value.trim();
-  if (value) void runTests("custom", value);
-};

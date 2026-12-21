@@ -5,28 +5,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf" content="TOKEN_HERE" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23006e61' width='32' height='32' rx='9'/%3E%3Cpath d='M16 5 27 16 16 27 5 16Z' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E"
-    />
     <link rel="stylesheet" href="/assets/style.css" />
     <script type="module" src="/assets/dev.js"></script>
   </head>
   <body class="monitor">
     <header>
-      <div class="brand"><span class="logo">◈</span> Codeversl</div>
-      <div id="pages" role="group" aria-label="Developer view">
-        <button id="monitorTab" aria-pressed="true" aria-controls="monitor">
-          Mind Monitor
-        </button>
-        <button id="benchTab" aria-pressed="false" aria-controls="bench">
-          Live Test Bench
-        </button>
-      </div>
+      <div class="brand"><span class="logo">◈</span> Mind monitor</div>
       <span id="connection">Connecting</span><span class="spacer"></span
       ><button id="theme">Theme</button><button id="logout">Lock</button>
     </header>
-    <main class="grid" id="monitor">
+    <main class="grid">
       <section class="panel wide">
         <div class="row">
           <div>
@@ -60,13 +48,12 @@
       </section>
       <section class="panel">
         <h2>Live events</h2>
-        <div id="tracks"></div>
         <div id="feed"></div>
       </section>
       <section class="panel">
         <h2>Neurochemistry</h2>
         <div id="chem"></div>
-        <h2>Domain coverage <small id="coverage"></small></h2>
+        <h2>Domain coverage</h2>
         <div id="heat"></div>
       </section>
       <section class="panel">
@@ -86,64 +73,6 @@
         </div>
         <div id="facts"></div>
         <button id="next">Load more</button>
-      </section>
-    </main>
-    <main class="grid" id="bench" hidden>
-      <section class="panel wide runner">
-        <div class="row">
-          <h2>Custom prompt runner</h2>
-          <span class="spacer"></span
-          ><small>Native Offline &nbsp; · &nbsp; Temporary profile</small>
-        </div>
-        <form id="customRun" class="row">
-          <input
-            id="customPrompt"
-            placeholder="Enter a prompt to inspect its reply, intent and timing"
-            aria-label="Custom prompt"
-            required
-            maxlength="24000"
-          />
-          <button class="primary">Run prompt</button>
-        </form>
-        <div id="suiteButtons" class="row">
-          <button class="primary" data-suite="all">Run All Tests</button>
-          <button data-suite="chat_stress">Chat Stress Test</button>
-          <button data-suite="dsa_coding">DSA &amp; Coding Suite</button>
-          <button data-suite="math_logic">Math &amp; Logic</button>
-          <button data-suite="isolation_diversity">
-            Anti-Repetition &amp; Leak Check
-          </button>
-        </div>
-      </section>
-      <section class="panel wide results">
-        <div class="row">
-          <h2>Test results</h2>
-          <small id="progressText" aria-live="polite"
-            >Select a suite or try your own prompt.</small
-          ><span class="spacer"></span><strong id="score"></strong>
-        </div>
-        <progress
-          id="scorebar"
-          aria-label="Passing cases"
-          max="1"
-          value="0"
-        ></progress>
-        <div id="breakdown" class="row"></div>
-        <div class="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Result</th>
-                <th>Test case</th>
-                <th>Intent</th>
-                <th>Verification</th>
-                <th>Latency</th>
-                <th>Reply preview</th>
-              </tr>
-            </thead>
-            <tbody id="cases"></tbody>
-          </table>
-        </div>
       </section>
     </main>
     <output hidden id="toast"></output>
